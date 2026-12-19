@@ -16,64 +16,47 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
+import org.luaj.vm2.Globals;
+import org.luaj.vm2.LuaValue;
+import org.luaj.vm2.lib.jse.JsePlatform;
 
 public class FloatingService extends Service {
 
     private WindowManager wm;
     private View panel;
     private WindowManager.LayoutParams params;
+    private EditText editor;
+    private TextView output;
+    private LinearLayout content;
 
     private float downX, downY;
     private int startX, startY;
-
-    private EditText editor;
-    private LinearLayout tools;
-    private TextView footer;
-    private Button min;
-
-    private boolean minimized = false;
 
     private int dp(float v) {
         return (int) (v * getResources()
                 .getDisplayMetrics().density);
     }
 
-    @Override
-    public void onCreate() {
-        super.onCreate();
-
-        wm = (WindowManager)
-                getSystemService(WINDOW_SERVICE);
-
-        showPanel();
-    }
-
-    private TextView label(String text, int size) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(size);
-        return t;
-    }
-
-    private Button action(String text) {
+    private Button action(String name) {
         Button b = new Button(this);
-
-        b.setText(text);
+        b.setText(name);
         b.setTextSize(11);
         b.setAllCaps(false);
         b.setTextColor(Color.WHITE);
-
         b.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(
-                        Color.rgb(104, 62, 175)
-                )
+            android.content.res.ColorStateList.valueOf(
+                Color.rgb(104, 62, 175)
+            )
         );
-
         return b;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        wm = (WindowManager)
+            getSystemService(WINDOW_SERVICE);
+        showPanel();
     }
 
     private void showPanel() {
@@ -83,311 +66,191 @@ public class FloatingService extends Service {
         root.setPadding(dp(10), dp(8), dp(10), dp(10));
         root.setBackgroundColor(Color.rgb(22, 17, 31));
 
-        // TOP BAR
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
+        // HEADER
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView title = label("✦ BOOMIN X", 20);
+        TextView title = new TextView(this);
+        title.setText("✦ BOOMIN X");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(20);
         title.setTypeface(null, 1);
 
-        bar.addView(title,
-                new LinearLayout.LayoutParams(
-                        0, dp(42), 1
-                ));
+        header.addView(title,
+            new LinearLayout.LayoutParams(0, dp(42), 1));
 
-        min = action("-");
         Button close = action("×");
+        header.addView(close,
+            new LinearLayout.LayoutParams(dp(42), dp(42)));
 
-        bar.addView(min,
-                new LinearLayout.LayoutParams(
-                        dp(42), dp(40)
-                ));
-
-        bar.addView(close,
-                new LinearLayout.LayoutParams(
-                        dp(42), dp(40)
-                ));
-
-        root.addView(bar);
-
-        // BUTTONS
-        tools = new LinearLayout(this);
-        tools.setOrientation(LinearLayout.HORIZONTAL);
-
-        Button save = action("Save");
-        Button open = action("Open");
-        Button roblox = action("Roblox");
-        Button inject = action("INJECT");
-
-        tools.addView(save,
-                new LinearLayout.LayoutParams(
-                        0, dp(42), 1
-                ));
-
-        tools.addView(open,
-                new LinearLayout.LayoutParams(
-                        0, dp(42), 1
-                ));
-
-        tools.addView(roblox,
-                new LinearLayout.LayoutParams(
-                        0, dp(42), 1
-                ));
-
-        tools.addView(inject,
-                new LinearLayout.LayoutParams(
-                        0, dp(42), 1
-                ));
-
-        root.addView(tools);
+        root.addView(header);
 
         // EDITOR
         editor = new EditText(this);
-
-        editor.setGravity(
-                Gravity.TOP | Gravity.START
-        );
-
-        editor.setTextColor(
-                Color.rgb(235, 229, 245)
-        );
-
+        editor.setTextColor(Color.WHITE);
         editor.setHintTextColor(Color.GRAY);
-
-        editor.setHint(
-                "-- Write your Lua notes here\n" +
-                "-- Boomin X editor"
-        );
-
+        editor.setHint("-- Write Lua code here");
         editor.setTextSize(13);
         editor.setTypeface(
-                android.graphics.Typeface.MONOSPACE
-        );
-
-        editor.setPadding(
-                dp(10), dp(10), dp(10), dp(10)
-        );
-
-        editor.setBackgroundColor(
-                Color.rgb(13, 11, 19)
-        );
+            android.graphics.Typeface.MONOSPACE);
+        editor.setGravity(Gravity.TOP | Gravity.START);
+        editor.setPadding(dp(10), dp(10), dp(10), dp(10));
+        editor.setBackgroundColor(Color.rgb(13, 11, 19));
 
         root.addView(editor,
-                new LinearLayout.LayoutParams(
-                        -1, dp(245)
-                ));
+            new LinearLayout.LayoutParams(-1, dp(180)));
 
-        // FOOTER
-        footer = label(
-                "BOOMIN X • EDITOR MODE",
-                14
-        );
+        // BUTTON ROW
+        LinearLayout row = new LinearLayout(this);
 
-        footer.setTextColor(
-                Color.rgb(184, 158, 225)
-        );
+        Button execute = action("EXECUTE");
+        Button inject = action("INJECT");
+        Button save = action("SAVE");
+        Button open = action("OPEN");
 
-        footer.setPadding(
-                0, dp(8), 0, 0
-        );
+        row.addView(execute,
+            new LinearLayout.LayoutParams(0, dp(44), 1));
+        row.addView(inject,
+            new LinearLayout.LayoutParams(0, dp(44), 1));
+        row.addView(save,
+            new LinearLayout.LayoutParams(0, dp(44), 1));
+        row.addView(open,
+            new LinearLayout.LayoutParams(0, dp(44), 1));
 
-        root.addView(footer);
+        root.addView(row);
 
-        // WINDOW SETTINGS
+        // OUTPUT
+        TextView outputTitle = new TextView(this);
+        outputTitle.setText("OUTPUT");
+        outputTitle.setTextColor(
+            Color.rgb(190, 150, 255));
+        outputTitle.setTextSize(13);
+        outputTitle.setPadding(0, dp(8), 0, dp(4));
+        root.addView(outputTitle);
+
+        output = new TextView(this);
+        output.setText("Ready.");
+        output.setTextColor(Color.WHITE);
+        output.setTextSize(12);
+        output.setPadding(dp(8), dp(8), dp(8), dp(8));
+        output.setBackgroundColor(Color.rgb(13, 11, 19));
+
+        root.addView(output,
+            new LinearLayout.LayoutParams(-1, dp(65)));
+
+        // WINDOW
         params = new WindowManager.LayoutParams(
-                dp(315),
-                -2,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                PixelFormat.TRANSLUCENT
+            dp(320),
+            -2,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
         );
 
-        params.gravity =
-                Gravity.TOP | Gravity.START;
+        params.gravity = Gravity.TOP | Gravity.START;
+        params.x = dp(15);
+        params.y = dp(100);
 
-        params.x = dp(18);
-        params.y = dp(110);
-
-        // DRAG WINDOW
-        bar.setOnTouchListener((v, e) -> {
-
+        header.setOnTouchListener((v, e) -> {
             if (e.getAction() == MotionEvent.ACTION_DOWN) {
                 downX = e.getRawX();
                 downY = e.getRawY();
-
                 startX = params.x;
                 startY = params.y;
-
                 return true;
             }
 
             if (e.getAction() == MotionEvent.ACTION_MOVE) {
                 params.x = startX +
-                        (int) (e.getRawX() - downX);
-
+                    (int)(e.getRawX() - downX);
                 params.y = startY +
-                        (int) (e.getRawY() - downY);
-
+                    (int)(e.getRawY() - downY);
                 wm.updateViewLayout(panel, params);
                 return true;
             }
-
             return true;
         });
 
-        // MINIMIZE
-        min.setOnClickListener(v -> {
+        execute.setOnClickListener(v -> runLua());
 
-            if (!minimized) {
-                editor.setVisibility(View.GONE);
-                tools.setVisibility(View.GONE);
-                footer.setVisibility(View.GONE);
+        inject.setOnClickListener(v ->
+            Toast.makeText(this,
+                "Editor mode only",
+                Toast.LENGTH_SHORT).show());
 
-                min.setText("+");
-                minimized = true;
-
-            } else {
-                editor.setVisibility(View.VISIBLE);
-                tools.setVisibility(View.VISIBLE);
-                footer.setVisibility(View.VISIBLE);
-
-                min.setText("-");
-                minimized = false;
-            }
-        });
-
-        // CLOSE
+        save.setOnClickListener(v -> saveCode());
+        open.setOnClickListener(v -> openCode());
         close.setOnClickListener(v -> stopSelf());
-
-        // SAVE
-        save.setOnClickListener(v -> saveText());
-
-        // OPEN
-        open.setOnClickListener(v -> loadText());
-
-        // ROBLOX SHORTCUT
-        roblox.setOnClickListener(v -> {
-
-            Intent launch = getPackageManager()
-                    .getLaunchIntentForPackage(
-                            "com.roblox.client"
-                    );
-
-            if (launch != null) {
-                launch.addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK
-                );
-
-                startActivity(launch);
-
-            } else {
-                Toast.makeText(
-                        this,
-                        "Roblox app was not found.",
-                        Toast.LENGTH_SHORT
-                ).show();
-            }
-        });
-
-        // INJECT - EDITOR ONLY
-        inject.setOnClickListener(v -> {
-
-            Toast.makeText(
-                    this,
-                    "Boomin X is in editor mode.",
-                    Toast.LENGTH_SHORT
-            ).show();
-        });
 
         panel = root;
         wm.addView(panel, params);
     }
 
-    private File target() {
-        return new File(
-                getFilesDir(),
-                "boominx_script.lua.txt"
-        );
-    }
-
-    private void saveText() {
-
+    // SANDBOXED LUA EXECUTION
+    private void runLua() {
         try {
-            FileOutputStream out =
-                    new FileOutputStream(target());
+            Globals globals = JsePlatform.standardGlobals();
 
-            out.write(
-                    editor.getText()
-                            .toString()
-                            .getBytes("UTF-8")
-            );
+            // Remove filesystem, process and Java access.
+            globals.set("io", LuaValue.NIL);
+            globals.set("os", LuaValue.NIL);
+            globals.set("luajava", LuaValue.NIL);
+            globals.set("package", LuaValue.NIL);
+            globals.set("debug", LuaValue.NIL);
+            globals.set("require", LuaValue.NIL);
+            globals.set("dofile", LuaValue.NIL);
+            globals.set("loadfile", LuaValue.NIL);
 
-            out.close();
+            String code = editor.getText().toString();
 
-            Toast.makeText(
-                    this,
-                    "Saved inside Boomin X.",
-                    Toast.LENGTH_SHORT
-            ).show();
+            LuaValue result = globals.load(code).call();
+
+            output.setText("Success:\n" + result.tojstring());
 
         } catch (Exception e) {
-
-            Toast.makeText(
-                    this,
-                    "Could not save file.",
-                    Toast.LENGTH_SHORT
-            ).show();
+            output.setText("Lua error:\n" + e.getMessage());
         }
     }
 
-    private void loadText() {
+    private java.io.File getCodeFile() {
+        return new java.io.File(
+            getFilesDir(), "boominx.lua");
+    }
 
+    private void saveCode() {
         try {
-            FileInputStream in =
-                    new FileInputStream(target());
+            java.io.FileOutputStream out =
+                new java.io.FileOutputStream(getCodeFile());
+            out.write(editor.getText().toString()
+                .getBytes("UTF-8"));
+            out.close();
+            Toast.makeText(this, "Saved",
+                Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            output.setText("Save error: " + e.getMessage());
+        }
+    }
 
-            byte[] data =
-                    new byte[in.available()];
-
+    private void openCode() {
+        try {
+            java.io.FileInputStream in =
+                new java.io.FileInputStream(getCodeFile());
+            byte[] data = new byte[in.available()];
             in.read(data);
             in.close();
-
-            editor.setText(
-                    new String(data, "UTF-8")
-            );
-
-            Toast.makeText(
-                    this,
-                    "Loaded saved text.",
-                    Toast.LENGTH_SHORT
-            ).show();
-
+            editor.setText(new String(data, "UTF-8"));
+            Toast.makeText(this, "Opened",
+                Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
-
-            Toast.makeText(
-                    this,
-                    "No saved text yet.",
-                    Toast.LENGTH_SHORT
-            ).show();
+            output.setText("No saved script found.");
         }
-    }
-
-    @Override
-    public int onStartCommand(
-            Intent intent,
-            int flags,
-            int startId
-    ) {
-        return START_NOT_STICKY;
     }
 
     @Override
     public void onDestroy() {
-
         if (panel != null && wm != null) {
             wm.removeView(panel);
         }
-
         super.onDestroy();
     }
 
